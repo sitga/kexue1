@@ -17,26 +17,32 @@ print("\n" + "-" * 60)
 print("1. 数据准备")
 print("-" * 60)
 
-t = np.arange(100, 1001, 100)
-print(f"时间数组 t (ms): {t}")
+t_ms = np.arange(100, 1001, 100)
+t = t_ms / 1000.0
+print(f"时间数组 t (ms): {t_ms}")
+print(f"转换为秒 t (s): {t}")
 
-h_true = 2 * g_theory * t ** 2
-print(f"真实位移 h_true (m): {h_true}")
+h_true = 0.5 * g_theory * t ** 2
+print(f"真实位移 h_true (m): {np.round(h_true, 4)}")
 
 np.random.seed(42)
-h_noisy = h_true + np.random.normal(0, 10, size=len(t))
+noise_std = 0.02 * np.max(h_true)
+h_noisy = h_true + np.random.normal(0, noise_std, size=len(t))
+
+print(f"\n噪声标准差: {noise_std:.4f} m (最大位移的2%)")
 
 print("\n前5组数据:")
-print(f"{'时间 t (ms)':<15} {'位移 h (m)':<15}")
+print(f"{'时间 t (s)':<15} {'位移 h (m)':<15}")
 print("-" * 30)
 for i in range(5):
-    print(f"{t[i]:<15} {h_noisy[i]:<15.2f}")
+    print(f"{t[i]:<15.3f} {h_noisy[i]:<15.4f}")
 
 print("\n" + "-" * 60)
-print("2. 线性回归分析")
+print("2. 线性回归分析 (h = ½ g t², 以 t² 为自变量)")
 print("-" * 60)
 
-result = linregress(h_noisy, t)
+t_squared = t ** 2
+result = linregress(t_squared, h_noisy)
 slope = result.slope
 intercept = result.intercept
 r_squared = result.rvalue ** 2
@@ -47,66 +53,98 @@ print(f"截距 intercept = {intercept:.6f}")
 print(f"相关系数 R² = {r_squared:.6f}")
 print(f"p值 p_value = {p_value:.6e}")
 
-g_linear = slope / 2
-print(f"\n线性回归得到的重力加速度 g_linear = {g_linear:.2f} m/s²")
-print(f"与理论值 9.8 m/s² 的差值 = {g_linear - g_theory:.2f} m/s²")
+g_linear = 2 * slope
+print(f"\n线性回归得到的重力加速度 g_linear = {g_linear:.4f} m/s²")
+print(f"与理论值 9.8 m/s² 的相对误差 = {abs(g_linear - g_theory) / g_theory * 100:.2f}%")
 
 print("\n" + "-" * 60)
 print("3. 非线性曲线拟合")
 print("-" * 60)
 
 def free_fall_model(t, g):
-    return 2 * g * t ** 2
+    return 0.5 * g * t ** 2
 
-g_initial_guess = 100
+g_initial_guess = 9.8
 popt, pcov = curve_fit(free_fall_model, t, h_noisy, p0=[g_initial_guess])
 g_curve = popt[0]
 
 print(f"初始猜测值 g0 = {g_initial_guess} m/s²")
-print(f"曲线拟合得到的重力加速度 g_curve = {g_curve:.2f} m/s²")
-print(f"与理论值 9.8 m/s² 的差值 = {g_curve - g_theory:.2f} m/s²")
+print(f"曲线拟合得到的重力加速度 g_curve = {g_curve:.4f} m/s²")
+print(f"与理论值 9.8 m/s² 的相对误差 = {abs(g_curve - g_theory) / g_theory * 100:.2f}%")
 
 print("\n" + "-" * 60)
 print("4. 数据可视化")
 print("-" * 60)
 
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
+fig, ((ax1, ax2), (ax3, ax4)) = plt.subplots(2, 2, figsize=(14, 12))
 
-ax1.scatter(h_noisy, t, color='blue', label='实验数据', s=50)
-t_fit_linear = slope * h_noisy + intercept
-ax1.plot(h_noisy, t_fit_linear, 'g--', linewidth=2, label='线性拟合')
-ax1.set_xlabel('位移 h (m)')
-ax1.set_ylabel('时间 t (ms)')
-ax1.set_title('线性拟合结果')
+ax1.scatter(t, h_noisy, color='blue', label='实验数据', s=50)
+t_smooth = np.linspace(t.min(), t.max(), 100)
+h_fit_curve = free_fall_model(t_smooth, g_curve)
+ax1.plot(t_smooth, h_fit_curve, 'r-', linewidth=2, label='拟合曲线')
+ax1.set_xlabel('时间 t (s)')
+ax1.set_ylabel('位移 h (m)')
+ax1.set_title('位移-时间关系 (非线性拟合)')
 ax1.legend()
 ax1.grid(True, alpha=0.3)
 
-t_smooth = np.linspace(100, 1000, 100)
-h_fit_curve = free_fall_model(t_smooth, g_curve)
-ax2.scatter(h_noisy, t, color='red', label='实验数据', s=50)
-ax2.plot(h_fit_curve, t_smooth, 'b-', linewidth=2, label='曲线拟合')
-ax2.set_xlabel('位移 h (m)')
-ax2.set_ylabel('时间 t (ms)')
-ax2.set_title('位移-时间曲线')
+ax2.scatter(t_squared, h_noisy, color='green', label='实验数据', s=50)
+t_squared_smooth = t_smooth ** 2
+h_fit_linear = slope * t_squared_smooth + intercept
+ax2.plot(t_squared_smooth, h_fit_linear, 'b--', linewidth=2, label='线性拟合')
+ax2.set_xlabel('t² (s²)')
+ax2.set_ylabel('位移 h (m)')
+ax2.set_title('线性化拟合 (h vs t²)')
 ax2.legend()
 ax2.grid(True, alpha=0.3)
+
+residuals_linear = h_noisy - (slope * t_squared + intercept)
+ax3.scatter(t_squared, residuals_linear, color='purple', s=50)
+ax3.axhline(y=0, color='r', linestyle='--')
+ax3.set_xlabel('t² (s²)')
+ax3.set_ylabel('残差 (m)')
+ax3.set_title('线性拟合残差图')
+ax3.grid(True, alpha=0.3)
+
+residuals_curve = h_noisy - free_fall_model(t, g_curve)
+ax4.scatter(t, residuals_curve, color='orange', s=50)
+ax4.axhline(y=0, color='r', linestyle='--')
+ax4.set_xlabel('时间 t (s)')
+ax4.set_ylabel('残差 (m)')
+ax4.set_title('非线性拟合残差图')
+ax4.grid(True, alpha=0.3)
 
 plt.tight_layout()
 plt.savefig('free_fall_fit.png', dpi=150, bbox_inches='tight')
 print("图片已保存为 free_fall_fit.png")
 
 print("\n" + "=" * 60)
-print("实验总结")
+print("实验结果对比")
 print("=" * 60)
-print(f"理论重力加速度: {g_theory} m/s²")
-print(f"线性回归得到: {g_linear:.2f} m/s²")
-print(f"曲线拟合得到: {g_curve:.2f} m/s²")
-print("\n关键结论:")
-print("1. 由于公式和单位处理的问题，两种方法得到的g值与理论值有显著差异")
-print("2. 线性回归的R²值很高，说明h与t之间确实存在强线性关系（按照题目给定的回归方式）")
-print("3. 拟合结果与理论值的偏差主要来源于：")
-print("   - 位移公式使用了 h = 2gt² 而非标准的 h = ½gt²")
-print("   - 时间直接使用毫秒单位代入，未转换为秒")
+print(f"{'方法':<15} {'g值(m/s²)':<15} {'相对误差':<15} {'R²':<15}")
+print("-" * 60)
+print(f"{'理论值':<15} {g_theory:<15.4f} {'0%':<15} {'1.000000':<15}")
+print(f"{'线性回归':<15} {g_linear:<15.4f} {abs(g_linear - g_theory) / g_theory * 100:<14.2f}% {r_squared:<15.6f}")
+print(f"{'非线性拟合':<15} {g_curve:<15.4f} {abs(g_curve - g_theory) / g_theory * 100:<14.2f}% {'N/A':<15}")
+
+print("\n" + "=" * 60)
+print("Bug修复总结")
+print("=" * 60)
+print("修复的Bug列表:")
+print("1. 时间单位转换: 将毫秒转换为秒 (t = t_ms / 1000)")
+print("2. 物理公式修正: h = ½ g t² (原代码错误地使用了 h = 2 g t²)")
+print("3. 噪声设置修正: 使用最大位移的2% (原代码使用固定标准差10，导致噪声淹没信号)")
+print("4. 线性化修正: 使用 t² 作为自变量，建立正确的线性关系")
+print("5. 回归顺序修正: linregress(t², h) 而非 linregress(h, t)")
+print("6. g值计算修正: g = 2 * slope (原代码除以2，方向相反)")
+print("7. 非线性拟合模型修正: 使用正确的自由落体公式")
+print("8. 可视化修正: 坐标轴交换x轴为时间，y轴为位移，符合工程惯例")
+
+print("\n方法对比:")
+print("线性回归优点: 计算简单稳定，结果可靠，有R²评估拟合优度")
+print("线性回归缺点: 需要预先知道函数形式，需要线性化变换")
+print("非线性拟合优点: 直接拟合原始函数形式")
+print("非线性拟合缺点: 需要合适的初始猜测值，可能不收敛")
 print("=" * 60)
 
 plt.show()
